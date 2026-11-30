@@ -49,6 +49,7 @@
 	<array>
 		<string>fetch</string>
 		<string>remote-notification</string>
+		<string>audio</string>
 	</array>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>We need your permission to send notifications for chat updates.</string>

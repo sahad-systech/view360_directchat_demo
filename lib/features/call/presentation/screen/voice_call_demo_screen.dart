@@ -3,9 +3,7 @@ import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:view360_call/view360_call.dart';
-import '../../../../core/constants/app_constants.dart';
-import '../../data/api/call_token_api_config.dart';
-import '../../data/api/token_api_service.dart';
+import '../../../../core/services/call_service.dart';
 import 'active_call_screen.dart';
 
 class VoiceCallDemoScreen extends StatefulWidget {
@@ -36,16 +34,6 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
   }
 
   Future<void> _connectAndJoinRoom() async {
-    final fcmToken = await View360FCMService.getDeviceToken();
-    log('Token: $fcmToken');
-    if (fcmToken != null) {
-      await View360FCMService.sendTokenToServer(
-        fcmToken: fcmToken,
-        userId: _participantNameController.text,
-        baseUrl: AppConstants.defaultTokenServerUrl,
-      );
-    }
-
     // 1. Validate all required fields
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -61,44 +49,20 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
     final participantName = _participantNameController.text.trim();
     final roomName = _roomNameController.text.trim();
 
-    // 3. Configure Token API service (separated from UI)
-    final tokenApiService = TokenApiService(
-      config: CallTokenApiConfig(baseUrl: AppConstants.defaultTokenServerUrl),
-    );
-
-    // 4. Initialize SDK via public API
-    final call = View360Call(
-      config: View360CallConfig(
-        serverUrl: AppConstants.defaultLiveKitUrl,
-        tokenProvider:
-            ({
-              required String roomName,
-              required String participantName,
-            }) async {
-              return await tokenApiService.requestToken(
-                roomName: roomName,
-                participantName: participantName,
-              );
-            },
-      ),
-    );
-    call.onIncomingCall = (IncomingCallEvent event) {
-      log('Call ID: ${event.callId}');
-      log('Caller: ${event.callerId}');
-      log('Room: ${event.roomName}');
-      log('Timestamp: ${event.timestamp}');
-    };
-    await call.initialize();
     try {
-      // 5. Connect to room
+      // Ensure required calling and notification permissions are granted
+      await CallService.instance.requestPermissions();
+
+      // 3. Initialize/update CallService with participantName (registers FCM token with backend)
+      await CallService.instance.initialize(userId: participantName);
+      final call = CallService.instance.call!;
+
+      // 4. Connect to room
       await call.connect(roomName: roomName, participantName: participantName);
 
-      if (!mounted) {
-        call.dispose();
-        return;
-      }
+      if (!mounted) return;
 
-      // 6. Navigate only after successful connection
+      // 5. Navigate only after successful connection
       if (call.controller.state.status == View360CallStatus.connected) {
         setState(() {
           _connectionStatus = View360CallStatus.connected;
@@ -127,7 +91,9 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
       }
     } catch (e) {
       log(e.toString());
-      call.dispose();
+      try {
+        await CallService.instance.call?.disconnect();
+      } catch (_) {}
       if (!mounted) return;
 
       // Extract clear, informative error message

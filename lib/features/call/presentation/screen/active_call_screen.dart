@@ -11,12 +11,14 @@ class ActiveCallScreen extends StatefulWidget {
   final View360Call call;
   final String participantName;
   final String roomName;
+  final bool disposeCallOnExit;
 
   const ActiveCallScreen({
     super.key,
     required this.call,
     required this.participantName,
     required this.roomName,
+    this.disposeCallOnExit = false,
   });
 
   @override
@@ -84,7 +86,9 @@ class _ActiveCallScreenState extends State<ActiveCallScreen>
     _callTimer?.cancel();
     _pulseController.dispose();
     widget.call.controller.removeListener(_onCallStateChanged);
-    widget.call.dispose();
+    if (widget.disposeCallOnExit) {
+      widget.call.dispose();
+    }
     super.dispose();
   }
 

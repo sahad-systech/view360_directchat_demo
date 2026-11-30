@@ -1,46 +1,49 @@
-import 'dart:developer';
-
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:view360_call/view360_call.dart';
-import 'package:view360_direct_chat_example/firebase_options.dart';
-import 'package:view360directchat/view360directchat.dart';
-import 'package:view360_direct_chat_example/features/Home/home_screen.dart';
-import 'package:view360_direct_chat_example/features/chat/presentation/providers/chat_provider.dart';
-import 'package:view360_direct_chat_example/core/constants/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:view360_direct_chat_example/features/chat/chat_screen.dart';
+import 'package:view360_call/view360_call.dart';
+import 'package:view360directchat/view360directchat.dart';
 
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  log('FCM background message received:');
-  log(' - messageId: ${message.messageId}');
-  log(' - data: ${message.data}');
-  log(' - notification: title="${message.notification?.title}", body="${message.notification?.body}"');
-  await View360Call.backgroundMessageHandler(message);
-}
+import 'core/constants/app_constants.dart';
+import 'core/services/call_service.dart';
+import 'features/Home/home_screen.dart';
+import 'features/chat/chat_screen.dart';
+import 'features/chat/presentation/providers/chat_provider.dart';
+import 'firebase_options.dart';
+
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await FCMService().initialize();
 
+  // 1. Initialize Firebase with current platform options
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // 2. Register View360Call SDK background handler
+  await View360Call.initializeBackgroundHandler();
+
+  // 3. Initialize host services
   final prefs = await SharedPreferences.getInstance();
   final hasActiveChatSession = prefs.getBool('hasActiveChatSession') ?? false;
+
   await View360.init(
     View360Config(
       baseUrl: AppConstants.chatBaseUrl,
       appId: AppConstants.chatAppId,
     ),
   );
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+  // 4. Configure CallService with root navigator key and initialize
+  CallService.instance.setNavigatorKey(rootNavigatorKey);
+  await CallService.instance.initialize();
 
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider.value(value: CallService.instance),
         ChangeNotifierProvider(
           create: (_) => ChatProvider(
             chatService: View360.chat,
@@ -61,6 +64,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'View360 Direct Chat Example',
       theme: ThemeData(
