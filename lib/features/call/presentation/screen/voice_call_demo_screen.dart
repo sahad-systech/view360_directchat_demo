@@ -27,6 +27,21 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initCallService();
+    });
+  }
+
+  Future<void> _initCallService() async {
+    final participantName = _participantNameController.text.trim();
+    if (participantName.isNotEmpty) {
+      await CallService.instance.initialize(userId: participantName);
+    }
+  }
+
+  @override
   void dispose() {
     _participantNameController.dispose();
     _roomNameController.dispose();
@@ -247,6 +262,12 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
                                 return 'Participant name is required';
                               }
                               return null;
+                            },
+                            onFieldSubmitted: (val) {
+                              final trimmed = val.trim();
+                              if (trimmed.isNotEmpty) {
+                                CallService.instance.initialize(userId: trimmed);
+                              }
                             },
                           ),
                           const SizedBox(height: 16),
@@ -502,6 +523,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
     String? helperText,
     bool enabled = true,
     String? Function(String?)? validator,
+    void Function(String)? onFieldSubmitted,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -519,6 +541,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
           controller: controller,
           enabled: enabled,
           validator: validator,
+          onFieldSubmitted: onFieldSubmitted,
           style: GoogleFonts.inter(
             fontSize: (labelFontSize + 1).clamp(14.0, 15.5),
             fontWeight: FontWeight.w500,

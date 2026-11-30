@@ -18,9 +18,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // 1. Initialize Firebase with current platform options
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // 2. Register View360Call SDK background handler
   await View360Call.initializeBackgroundHandler();
@@ -36,9 +34,8 @@ void main() async {
     ),
   );
 
-  // 4. Configure CallService with root navigator key and initialize
+  // 4. Configure CallService with root navigator key
   CallService.instance.setNavigatorKey(rootNavigatorKey);
-  await CallService.instance.initialize();
 
   runApp(
     MultiProvider(
