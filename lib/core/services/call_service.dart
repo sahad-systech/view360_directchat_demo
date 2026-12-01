@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:view360_call/view360_call.dart';
-import '../../../features/call/data/api/call_token_api_config.dart';
-import '../../../features/call/data/api/token_api_service.dart';
 import '../../../features/call/presentation/screen/active_call_screen.dart';
 import '../../../features/call/presentation/screen/incoming_call_screen.dart';
 import '../constants/app_constants.dart';
@@ -81,13 +79,6 @@ class CallService extends ChangeNotifier {
     }
 
     try {
-      // Reuse existing or create new SDK instance
-      final tokenApiService = TokenApiService(
-        config: const CallTokenApiConfig(
-          baseUrl: AppConstants.defaultTokenServerUrl,
-        ),
-      );
-
       final effectiveExplicitUserId =
           (trimmedUserId != null && trimmedUserId.isNotEmpty)
           ? trimmedUserId
@@ -100,28 +91,6 @@ class CallService extends ChangeNotifier {
         userName: trimmedUserName,
         userEmail: trimmedUserEmail,
         autoConnectOnAccept: true,
-        tokenProvider:
-            ({
-              required String roomName,
-              required String participantName,
-            }) async {
-              try {
-                log(
-                  '[CallService] Requesting LiveKit token for room: $roomName, participant: $participantName',
-                );
-                return await tokenApiService.requestToken(
-                  roomName: roomName,
-                  participantName: participantName,
-                );
-              } catch (e, stackTrace) {
-                log(
-                  '[CallService] Token provider error: $e',
-                  error: e,
-                  stackTrace: stackTrace,
-                );
-                rethrow;
-              }
-            },
       );
 
       // Clean up previous call listeners if re-initializing with new userId

@@ -161,9 +161,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
 
       // Extract clear, informative error message
       String message = e.toString().replaceFirst('Exception: ', '');
-      if (message.startsWith('CallTokenApiException: ')) {
-        message = message.replaceFirst('CallTokenApiException: ', '');
-      } else if (message.startsWith('View360CallException: ')) {
+      if (message.startsWith('View360CallException: ')) {
         message = message.replaceFirst('View360CallException: ', '');
       }
 
