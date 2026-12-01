@@ -50,13 +50,26 @@ class CallService extends ChangeNotifier {
   /// Initializes the View360Call SDK with the host app configuration.
   Future<void> initialize({
     String? userId,
+    String? userName,
+    String? userEmail,
+    bool registerUserOnInit = true,
     bool requestPermissionsOnInit = true,
   }) async {
     if (_isInitializing) return;
     _isInitializing = true;
 
-    if (userId != null && userId.trim().isNotEmpty) {
-      _currentUserId = userId.trim();
+    final trimmedUserId = userId?.trim();
+    final trimmedUserName = userName?.trim();
+    final trimmedUserEmail = userEmail?.trim();
+    final shouldRegisterUser =
+        registerUserOnInit &&
+        trimmedUserName != null &&
+        trimmedUserName.isNotEmpty &&
+        trimmedUserEmail != null &&
+        trimmedUserEmail.isNotEmpty;
+
+    if (trimmedUserId != null && trimmedUserId.isNotEmpty) {
+      _currentUserId = trimmedUserId;
     }
 
     try {
@@ -67,32 +80,40 @@ class CallService extends ChangeNotifier {
         ),
       );
 
+      final effectiveExplicitUserId =
+          (trimmedUserId != null && trimmedUserId.isNotEmpty)
+          ? trimmedUserId
+          : (shouldRegisterUser ? null : _currentUserId);
+
       final config = View360CallConfig(
         serverUrl: AppConstants.defaultLiveKitUrl,
         apiBaseUrl: AppConstants.defaultTokenServerUrl,
-        userId: _currentUserId,
+        userId: effectiveExplicitUserId,
+        userName: trimmedUserName,
+        userEmail: trimmedUserEmail,
         autoConnectOnAccept: true,
-        tokenProvider: ({
-          required String roomName,
-          required String participantName,
-        }) async {
-          try {
-            log(
-              '[CallService] Requesting LiveKit token for room: $roomName, participant: $participantName',
-            );
-            return await tokenApiService.requestToken(
-              roomName: roomName,
-              participantName: participantName,
-            );
-          } catch (e, stackTrace) {
-            log(
-              '[CallService] Token provider error: $e',
-              error: e,
-              stackTrace: stackTrace,
-            );
-            rethrow;
-          }
-        },
+        tokenProvider:
+            ({
+              required String roomName,
+              required String participantName,
+            }) async {
+              try {
+                log(
+                  '[CallService] Requesting LiveKit token for room: $roomName, participant: $participantName',
+                );
+                return await tokenApiService.requestToken(
+                  roomName: roomName,
+                  participantName: participantName,
+                );
+              } catch (e, stackTrace) {
+                log(
+                  '[CallService] Token provider error: $e',
+                  error: e,
+                  stackTrace: stackTrace,
+                );
+                rethrow;
+              }
+            },
       );
 
       // Clean up previous call listeners if re-initializing with new userId
@@ -105,12 +126,20 @@ class CallService extends ChangeNotifier {
       // Register call lifecycle callbacks
       _registerCallbacks(_call!);
 
-      // Initialize SDK: registers FCM token with backend server
+      // Initialize SDK: registers user (if name & email provided) and FCM token with backend server
       await _call!.initialize(
-        userId: _currentUserId,
+        userId: effectiveExplicitUserId,
+        userName: trimmedUserName,
+        userEmail: trimmedUserEmail,
         baseUrl: AppConstants.defaultTokenServerUrl,
+        registerUserOnInit: registerUserOnInit,
         requestPermissionsOnInit: requestPermissionsOnInit,
       );
+
+      final resolvedUserId = _call!.userId;
+      if (resolvedUserId != null && resolvedUserId.isNotEmpty) {
+        _currentUserId = resolvedUserId;
+      }
 
       _call!.controller.addListener(_onCallControllerStateChanged);
 

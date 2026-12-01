@@ -16,6 +16,9 @@ class VoiceCallDemoScreen extends StatefulWidget {
 class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
   final TextEditingController _participantNameController =
       TextEditingController(text: 'user-a');
+  final TextEditingController _emailController = TextEditingController(
+    text: 'user-a@example.com',
+  );
   final TextEditingController _roomNameController = TextEditingController(
     text: 'test-room',
   );
@@ -36,14 +39,21 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
 
   Future<void> _initCallService() async {
     final participantName = _participantNameController.text.trim();
-    if (participantName.isNotEmpty) {
-      await CallService.instance.initialize(userId: participantName);
+    final email = _emailController.text.trim();
+    if (participantName.isNotEmpty && email.isNotEmpty) {
+      await CallService.instance.initialize(
+        registerUserOnInit: true,
+        requestPermissionsOnInit: true,
+        userName: participantName,
+        userEmail: email,
+      );
     }
   }
 
   @override
   void dispose() {
     _participantNameController.dispose();
+    _emailController.dispose();
     _roomNameController.dispose();
     super.dispose();
   }
@@ -62,14 +72,18 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
     });
 
     final participantName = _participantNameController.text.trim();
+    final email = _emailController.text.trim();
     final roomName = _roomNameController.text.trim();
 
     try {
       // Ensure required calling and notification permissions are granted
       await CallService.instance.requestPermissions();
 
-      // 3. Initialize/update CallService with participantName (registers FCM token with backend)
-      await CallService.instance.initialize(userId: participantName);
+      // 3. Initialize/update CallService with name & email (registers user + FCM token with backend)
+      await CallService.instance.initialize(
+        userName: participantName,
+        userEmail: email,
+      );
       final call = CallService.instance.call!;
 
       // 4. Connect to room
@@ -263,16 +277,33 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
                               }
                               return null;
                             },
-                            onFieldSubmitted: (val) {
-                              final trimmed = val.trim();
-                              if (trimmed.isNotEmpty) {
-                                CallService.instance.initialize(userId: trimmed);
-                              }
-                            },
+                            onFieldSubmitted: (_) => _initCallService(),
                           ),
                           const SizedBox(height: 16),
 
-                          // 4. Room Name Field
+                          // 4. User Email Field
+                          _buildInputField(
+                            label: 'User Email',
+                            controller: _emailController,
+                            labelFontSize: labelFontSize,
+                            hintText: 'user-a@example.com',
+                            keyboardType: TextInputType.emailAddress,
+                            enabled: !_isConnecting,
+                            validator: (val) {
+                              final text = val?.trim() ?? '';
+                              if (text.isEmpty) {
+                                return 'User email is required';
+                              }
+                              if (!text.contains('@') || !text.contains('.')) {
+                                return 'Enter a valid email address';
+                              }
+                              return null;
+                            },
+                            onFieldSubmitted: (_) => _initCallService(),
+                          ),
+                          const SizedBox(height: 16),
+
+                          // 5. Room Name Field
                           _buildInputField(
                             label: 'Room Name',
                             controller: _roomNameController,
@@ -521,6 +552,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
     required double labelFontSize,
     required String hintText,
     String? helperText,
+    TextInputType? keyboardType,
     bool enabled = true,
     String? Function(String?)? validator,
     void Function(String)? onFieldSubmitted,
@@ -539,6 +571,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
+          keyboardType: keyboardType,
           enabled: enabled,
           validator: validator,
           onFieldSubmitted: onFieldSubmitted,
