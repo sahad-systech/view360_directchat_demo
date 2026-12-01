@@ -42,6 +42,13 @@ class CallService extends ChangeNotifier {
   /// Whether the SDK instance has completed initialization.
   bool get isInitialized => _call?.isInitialized ?? false;
 
+  /// Whether the SDK is currently initializing or registering the user.
+  bool get isInitializing => _isInitializing;
+
+  /// The registered/stored user ID from the active SDK instance, if available.
+  String? get registeredUserId =>
+      (_call?.isInitialized ?? false) ? _call?.userId : null;
+
   /// Assigns the root [NavigatorState] key for routing call screens.
   void setNavigatorKey(GlobalKey<NavigatorState> key) {
     _navigatorKey = key;
@@ -57,6 +64,7 @@ class CallService extends ChangeNotifier {
   }) async {
     if (_isInitializing) return;
     _isInitializing = true;
+    notifyListeners();
 
     final trimmedUserId = userId?.trim();
     final trimmedUserName = userName?.trim();
@@ -153,6 +161,7 @@ class CallService extends ChangeNotifier {
       );
     } finally {
       _isInitializing = false;
+      notifyListeners();
     }
   }
 

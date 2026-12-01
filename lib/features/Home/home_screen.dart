@@ -8,6 +8,25 @@ import 'package:view360directchat/view360directchat.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
+  Future<void> _showCallUserDialog(BuildContext context) async {
+    final result = await showDialog<({String name, String email})>(
+      context: context,
+      builder: (dialogContext) => const _CallUserDialog(),
+    );
+
+    if (result != null && context.mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => VoiceCallDemoScreen(
+            userName: result.name,
+            userEmail: result.email,
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -112,14 +131,7 @@ class HomeScreen extends StatelessWidget {
                     title: 'App to app calling',
                     subtitle: 'Call a user',
                     icon: Icons.call_rounded,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const VoiceCallDemoScreen(),
-                        ),
-                      );
-                    },
+                    onTap: () => _showCallUserDialog(context),
                   ),
                   const SizedBox(height: 16),
                   _SolidButton(
@@ -307,6 +319,123 @@ class _FooterIcon extends StatelessWidget {
             fontSize: 11,
             color: const Color(0xFF6C7293),
             height: 1.3,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CallUserDialog extends StatefulWidget {
+  const _CallUserDialog();
+
+  @override
+  State<_CallUserDialog> createState() => _CallUserDialogState();
+}
+
+class _CallUserDialogState extends State<_CallUserDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController(text: 'demo');
+  final _emailController = TextEditingController(text: 'demo@gmail.com');
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    Navigator.pop(context, (
+      name: _nameController.text.trim(),
+      email: _emailController.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        'Enter User Details',
+        style: GoogleFonts.inter(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: const Color(0xFF0F172A),
+        ),
+      ),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _nameController,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: 'User Name',
+                hintText: 'Enter your name',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) {
+                  return 'User name is required';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: 'User Email',
+                hintText: 'Enter your email',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              validator: (val) {
+                final text = val?.trim() ?? '';
+                if (text.isEmpty) {
+                  return 'User email is required';
+                }
+                if (!text.contains('@') || !text.contains('.')) {
+                  return 'Enter a valid email address';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Cancel',
+            style: GoogleFonts.inter(color: const Color(0xFF64748B)),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF6A5AE0),
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: Text(
+            'Continue',
+            style: GoogleFonts.inter(fontWeight: FontWeight.w600),
           ),
         ),
       ],

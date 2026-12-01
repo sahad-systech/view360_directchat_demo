@@ -1,31 +1,33 @@
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:view360_call/view360_call.dart';
 import '../../../../core/services/call_service.dart';
 import 'active_call_screen.dart';
 
 class VoiceCallDemoScreen extends StatefulWidget {
-  const VoiceCallDemoScreen({super.key});
+  final String userName;
+  final String userEmail;
+  const VoiceCallDemoScreen({
+    super.key,
+    required this.userName,
+    required this.userEmail,
+  });
 
   @override
   State<VoiceCallDemoScreen> createState() => _VoiceCallDemoScreenState();
 }
 
 class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
-  final TextEditingController _participantNameController =
-      TextEditingController(text: 'user-a');
-  final TextEditingController _emailController = TextEditingController(
-    text: 'user-a@example.com',
-  );
-  final TextEditingController _roomNameController = TextEditingController(
-    text: 'test-room',
-  );
+  final TextEditingController _targetUserIdController = TextEditingController();
 
   final _formKey = GlobalKey<FormState>();
 
   bool _isConnecting = false;
+  bool _isRegisteringUser = false;
+  String? _registeredUserId;
   View360CallStatus _connectionStatus = View360CallStatus.disconnected;
   String? _errorMessage;
 
@@ -38,28 +40,53 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
   }
 
   Future<void> _initCallService() async {
-    final participantName = _participantNameController.text.trim();
-    final email = _emailController.text.trim();
-    if (participantName.isNotEmpty && email.isNotEmpty) {
-      await CallService.instance.initialize(
-        registerUserOnInit: true,
-        requestPermissionsOnInit: true,
-        userName: participantName,
-        userEmail: email,
-      );
+    if (mounted) {
+      setState(() {
+        _isRegisteringUser = true;
+      });
     }
+
+    await CallService.instance.initialize(
+      registerUserOnInit: true,
+      requestPermissionsOnInit: true,
+      userName: widget.userName,
+      userEmail: widget.userEmail,
+    );
+
+    final call = CallService.instance.call;
+    final String? userId = call?.userId;
+
+    if (mounted) {
+      setState(() {
+        _registeredUserId = userId;
+        _isRegisteringUser = false;
+      });
+    }
+  }
+
+  void _copyUserId(String userId) {
+    Clipboard.setData(ClipboardData(text: userId));
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'User ID copied to clipboard',
+          style: GoogleFonts.inter(fontSize: 13),
+        ),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
   void dispose() {
-    _participantNameController.dispose();
-    _emailController.dispose();
-    _roomNameController.dispose();
+    _targetUserIdController.dispose();
     super.dispose();
   }
 
   Future<void> _connectAndJoinRoom() async {
-    // 1. Validate all required fields
+    // 1. Validate target user ID
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -71,23 +98,30 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
       _errorMessage = null;
     });
 
-    final participantName = _participantNameController.text.trim();
-    final email = _emailController.text.trim();
-    final roomName = _roomNameController.text.trim();
+    final targetUserId = _targetUserIdController.text.trim();
 
     try {
       // Ensure required calling and notification permissions are granted
       await CallService.instance.requestPermissions();
 
-      // 3. Initialize/update CallService with name & email (registers user + FCM token with backend)
-      await CallService.instance.initialize(
-        userName: participantName,
-        userEmail: email,
-      );
-      final call = CallService.instance.call!;
+      // 3. Ensure user & SDK are initialized
+      if (_registeredUserId == null || !CallService.instance.isInitialized) {
+        await _initCallService();
+      }
+      final call = CallService.instance.call;
+      if (call == null) {
+        throw Exception('Call service is not initialized');
+      }
 
-      // 4. Connect to room
-      await call.connect(roomName: roomName, participantName: participantName);
+      final String? userId = call.userId;
+      final participantId =
+          _registeredUserId ?? userId ?? CallService.instance.currentUserId;
+
+      // 4. Connect to room using target user ID as room name
+      await call.connect(
+        roomName: targetUserId,
+        participantName: participantId,
+      );
 
       if (!mounted) return;
 
@@ -103,8 +137,8 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
           MaterialPageRoute(
             builder: (context) => ActiveCallScreen(
               call: call,
-              participantName: participantName,
-              roomName: roomName,
+              participantName: participantId,
+              roomName: targetUserId,
             ),
           ),
         );
@@ -238,7 +272,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
 
                           // Subtitle
                           Text(
-                            'Configure your connection to join a LiveKit room using the view360_call SDK.',
+                            'Share your registered User ID or enter another user\'s ID to place a call.',
                             style: GoogleFonts.inter(
                               fontSize: subtitleFontSize,
                               fontWeight: FontWeight.w400,
@@ -250,9 +284,15 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
                             height: (screenHeight * 0.03).clamp(18.0, 28.0),
                           ),
 
-                          // Section Title: Server Configuration
+                          // Registered User ID Card
+                          _buildRegisteredUserCard(
+                            labelFontSize: labelFontSize,
+                          ),
+                          const SizedBox(height: 22),
+
+                          // Section Title: Make a Call
                           Text(
-                            'Server Configuration',
+                            'Make a Call',
                             style: GoogleFonts.inter(
                               fontSize: sectionFontSize,
                               fontWeight: FontWeight.w600,
@@ -261,62 +301,21 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
                           ),
                           const SizedBox(height: 14),
 
-                          const SizedBox(height: 16),
-
-                          // 3. Participant Name Field
+                          // Target User ID Field
                           _buildInputField(
-                            label: 'Participant Name',
-                            controller: _participantNameController,
+                            label: 'User ID',
+                            controller: _targetUserIdController,
                             labelFontSize: labelFontSize,
-                            hintText: 'user-a',
+                            hintText: 'Enter user ID to call',
                             enabled: !_isConnecting,
                             validator: (val) {
                               final text = val?.trim() ?? '';
                               if (text.isEmpty) {
-                                return 'Participant name is required';
+                                return 'User ID is required';
                               }
                               return null;
                             },
-                            onFieldSubmitted: (_) => _initCallService(),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // 4. User Email Field
-                          _buildInputField(
-                            label: 'User Email',
-                            controller: _emailController,
-                            labelFontSize: labelFontSize,
-                            hintText: 'user-a@example.com',
-                            keyboardType: TextInputType.emailAddress,
-                            enabled: !_isConnecting,
-                            validator: (val) {
-                              final text = val?.trim() ?? '';
-                              if (text.isEmpty) {
-                                return 'User email is required';
-                              }
-                              if (!text.contains('@') || !text.contains('.')) {
-                                return 'Enter a valid email address';
-                              }
-                              return null;
-                            },
-                            onFieldSubmitted: (_) => _initCallService(),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // 5. Room Name Field
-                          _buildInputField(
-                            label: 'Room Name',
-                            controller: _roomNameController,
-                            labelFontSize: labelFontSize,
-                            hintText: 'test-room',
-                            enabled: !_isConnecting,
-                            validator: (val) {
-                              final text = val?.trim() ?? '';
-                              if (text.isEmpty) {
-                                return 'Room name is required';
-                              }
-                              return null;
-                            },
+                            onFieldSubmitted: (_) => _connectAndJoinRoom(),
                           ),
 
                           // Display Useful Error Messages
@@ -328,7 +327,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
                           const Spacer(),
                           const SizedBox(height: 24),
 
-                          // Connect Button
+                          // Call Button
                           SizedBox(
                             width: double.infinity,
                             height: buttonHeight,
@@ -365,7 +364,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
                                         ),
                                         const SizedBox(width: 12),
                                         Text(
-                                          'Connecting to Room...',
+                                          'Calling...',
                                           style: GoogleFonts.inter(
                                             fontSize: (screenWidth * 0.042)
                                                 .clamp(15.0, 16.5),
@@ -377,7 +376,7 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
                                       ],
                                     )
                                   : Text(
-                                      'Connect & Join Room',
+                                      'Call User',
                                       style: GoogleFonts.inter(
                                         fontSize: (screenWidth * 0.042).clamp(
                                           15.0,
@@ -492,6 +491,176 @@ class _VoiceCallDemoScreenState extends State<VoiceCallDemoScreen> {
               color: text,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRegisteredUserCard({required double labelFontSize}) {
+    final isRegistering = _isRegisteringUser;
+    final userId = _registeredUserId;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Your Registered User ID',
+                style: GoogleFonts.inter(
+                  fontSize: labelFontSize,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF334155),
+                ),
+              ),
+              if (userId != null && userId.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    'Registered',
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF15803D),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (isRegistering)
+            Row(
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Color(0xFF2563EB),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Registering user...',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    color: const Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            )
+          else if (userId != null && userId.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      userId,
+                      style: GoogleFonts.robotoMono(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () => _copyUserId(userId),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.copy_rounded,
+                            size: 14,
+                            color: Color(0xFF2563EB),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Copy',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF2563EB),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Not registered',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    color: const Color(0xFF64748B),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _initCallService,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    'Retry',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF2563EB),
+                    ),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
